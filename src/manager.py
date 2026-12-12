@@ -1,27 +1,34 @@
-"""
-Manager class for handling apartment management operations.
-"""
+"""Manager class for handling apartment management operations."""
 
-from typing import List
 from datetime import datetime
 
 from src.models import (
     Apartment,
+    ApartmentEvent,
+    ApartmentSettlement,
     Bill,
     Parameters,
     Tenant,
-    ApartmentEvent,
     TenantBlacklistEntry,
     TenantSettlement,
     Transfer,
-    ApartmentSettlement,
 )
 
 
 class Manager:
-    """
-    Manager class responsible for loading data and providing methods
+    """Manager class responsible for loading data and providing methods
     to manage apartments, tenants, transfers, bills, and apartment events.
+
+    Attributes
+    ----------
+        parameters (Parameters): Configuration parameters with file paths and limits.
+        apartments (dict[str, Apartment]): Dictionary of apartments keyed by apartment key.
+        tenants (dict[str, Tenant]): Dictionary of tenants keyed by tenant key.
+        transfers (list[Transfer]): List of financial transfers.
+        bills (list[Bill]): List of apartment bills.
+        tenants_blacklist (list[TenantBlacklistEntry]): List of blacklisted tenants.
+        apartment_events (list[ApartmentEvent]): List of events/issues reported for apartments.
+
     """
 
     def __init__(self, parameters: Parameters):
@@ -43,18 +50,20 @@ class Manager:
         self.transfers = Transfer.from_json_file(self.parameters.transfers_json_path)
         self.bills = Bill.from_json_file(self.parameters.bills_json_path)
         self.tenants_blacklist = TenantBlacklistEntry.from_json_file(
-            self.parameters.tenants_blacklist_json_path
+            self.parameters.tenants_blacklist_json_path,
         )
 
     def load_additional_data(self):
         """Load additional data such as apartment events from JSON files."""
         self.apartment_events = ApartmentEvent.from_json_file(
-            self.parameters.apartment_events_json_path
+            self.parameters.apartment_events_json_path,
         )
 
     def generate_apartment_events_report(
-        self, apartment_key: str, only_unsolved: bool = True
-    ) -> List[ApartmentEvent]:
+        self,
+        apartment_key: str,
+        only_unsolved: bool = True,
+    ) -> list[ApartmentEvent]:
         """Generate a report of apartment events for a given apartment key."""
         if apartment_key not in self.apartments:
             raise ValueError("Apartment key does not exist")
@@ -77,9 +86,29 @@ class Manager:
         return self.apartments.get(apartment_key, None)
 
     def get_apartment_costs(
-        self, apartment_key: str, year: int = None, month: int = None
+        self,
+        apartment_key: str,
+        year: int = None,
+        month: int = None,
     ) -> float | None:
-        """Calculate the total costs for a given apartment, optionally filtered by year/month."""
+        """Calculate the total costs for a given apartment, optionally filtered by year/month.
+
+        Args:
+        ----
+            apartment_key (str): Unique key identifying the apartment.
+            year (int, optional): Settlement year to filter bills. Defaults to None.
+            month (int, optional): Settlement month (1-12) to filter bills. Defaults to None.
+
+        Returns:
+        -------
+            float | None: Total cost in PLN, or None if the apartment key does not exist.
+
+        Example:
+        -------
+            >>> manager = Manager(Parameters())
+            >>> manager.get_apartment_costs(apartment_key="apt_1", year=2023, month=5)
+
+        """
         if month is not None and (month < 1 or month > 12):
             raise ValueError("Month must be between 1 and 12")
         if apartment_key not in self.apartments:
@@ -95,7 +124,10 @@ class Manager:
         return total_cost
 
     def get_settlement(
-        self, apartment_key: str, year: int, month: int
+        self,
+        apartment_key: str,
+        year: int,
+        month: int,
     ) -> ApartmentSettlement | None:
         """Get the apartment settlement for a given apartment key, year, and month."""
         if month < 1 or month > 12:
@@ -115,8 +147,9 @@ class Manager:
         )
 
     def create_tenants_settlements(
-        self, apartment_settlement: ApartmentSettlement
-    ) -> List[TenantSettlement] | None:
+        self,
+        apartment_settlement: ApartmentSettlement,
+    ) -> list[TenantSettlement] | None:
         """Create tenant settlements based on the apartment settlement."""
         if apartment_settlement.month < 1 or apartment_settlement.month > 12:
             raise ValueError("Month must be between 1 and 12")
@@ -142,7 +175,7 @@ class Manager:
             for tenant in tenants_in_apartment
         ]
 
-    def get_debtors(self, apartment_key: str, year: int, month: int) -> List[str]:
+    def get_debtors(self, apartment_key: str, year: int, month: int) -> list[str]:
         """Get a list of tenant names (debtors) for a given apartment key, year, and month."""
         if month < 1 or month > 12:
             raise ValueError("Month must be between 1 and 12")
@@ -169,7 +202,24 @@ class Manager:
         return output
 
     def calculate_tax(self, year: int, month: int, tax_rate: float) -> float:
-        """Calculate the tax amount based on the total income from transfers."""
+        """Calculate the tax amount based on the total income from transfers.
+
+        Args:
+        ----
+            year (int): Settlement year.
+            month (int): Settlement month (1-12).
+            tax_rate (float): Tax rate as a decimal (e.g. 0.085 for 8.5%).
+
+        Returns:
+        -------
+            float: Rounded tax amount in PLN.
+
+        Example:
+        -------
+            >>> manager = Manager(Parameters())
+            >>> manager.calculate_tax(year=2023, month=5, tax_rate=0.085)
+
+        """
         total_income = sum(
             transfer.amount_pln
             for transfer in self.transfers
@@ -193,7 +243,22 @@ class Manager:
         return total_deposits - total_due
 
     def get_annual_balance(self, year: int) -> float:
-        """Calculate the annual balance for a given year based on transfers and bills."""
+        """Calculate the annual balance for a given year based on transfers and bills.
+
+        Args:
+        ----
+            year (int): The year for which to calculate the balance.
+
+        Returns:
+        -------
+            float: The annual balance (total income minus total bills due) in PLN.
+
+        Example:
+        -------
+            >>> manager = Manager(Parameters())
+            >>> manager.get_annual_balance(year=2023)
+
+        """
         total_income = sum(
             transfer.amount_pln
             for transfer in self.transfers
